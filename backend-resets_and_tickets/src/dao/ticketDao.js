@@ -497,3 +497,361 @@ export const getAllStatuses = async () => {
   return sqliteAll('SELECT id, name FROM statuses ORDER BY id ASC');
 };
 
+// ============================================================================
+// NEW COMPREHENSIVE CRUD OPERATIONS FOR TICKETS
+// ============================================================================
+
+// UPDATE: Update entire ticket (title, description only - use dedicated functions for status/priority)
+export const updateTicket = async (ticketId, title, description) => {
+  const sql = `
+    UPDATE tickets
+    SET title = ?, description = ?
+    WHERE id = ?
+  `;
+  return sqliteRun(sql, [title, description, ticketId]);
+};
+
+// UPDATE: Change ticket title only
+export const updateTicketTitle = async (ticketId, title) => {
+  const sql = `UPDATE tickets SET title = ? WHERE id = ?`;
+  return sqliteRun(sql, [title, ticketId]);
+};
+
+// UPDATE: Change ticket description only
+export const updateTicketDescription = async (ticketId, description) => {
+  const sql = `UPDATE tickets SET description = ? WHERE id = ?`;
+  return sqliteRun(sql, [description, ticketId]);
+};
+
+// UPDATE: Change ticket priority (adds to history)
+export const updateTicketPriority = async (ticketId, priorityName, date, time) => {
+  const priorityRow = await sqliteGet("SELECT id FROM priorities WHERE name = ?", [priorityName]);
+  const priorityId = priorityRow ? priorityRow.id : 2;
+  
+  const sql = `
+    INSERT INTO ticket_priorities (ticket_id, priority_id, date, time)
+    VALUES (?, ?, ?, ?)
+  `;
+  return sqliteRun(sql, [ticketId, priorityId, date, time]);
+};
+
+// DELETE: Delete a ticket (cascade deletes its assets, statuses, priorities)
+export const deleteTicket = async (ticketId) => {
+  const sql = `DELETE FROM tickets WHERE id = ?`;
+  return sqliteRun(sql, [ticketId]);
+};
+
+// FILTER: Get tickets by status name
+export const getTicketsByStatus = async (statusName) => {
+  const sql = `
+    SELECT 
+      t.*, 
+      s.name as status, 
+      p.name as priority,
+      GROUP_CONCAT(ta.asset_tag) as assets
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    LEFT JOIN ticket_assets ta ON t.id = ta.ticket_id
+    WHERE s.name = ? OR s.name IS NULL
+    GROUP BY t.id
+    ORDER BY t.id DESC
+  `;
+  return sqliteAll(sql, [statusName]);
+};
+
+// FILTER: Get tickets by priority name
+export const getTicketsByPriority = async (priorityName) => {
+  const sql = `
+    SELECT 
+      t.*, 
+      s.name as status, 
+      p.name as priority,
+      GROUP_CONCAT(ta.asset_tag) as assets
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    LEFT JOIN ticket_assets ta ON t.id = ta.ticket_id
+    WHERE p.name = ?
+    GROUP BY t.id
+    ORDER BY t.id DESC
+  `;
+  return sqliteAll(sql, [priorityName]);
+};
+
+// FILTER: Search tickets by title or description (contains search)
+export const searchTickets = async (query) => {
+  const searchTerm = `%${query}%`;
+  const sql = `
+    SELECT 
+      t.*, 
+      s.name as status, 
+      p.name as priority,
+      GROUP_CONCAT(ta.asset_tag) as assets
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    LEFT JOIN ticket_assets ta ON t.id = ta.ticket_id
+    WHERE t.title LIKE ? OR t.description LIKE ?
+    GROUP BY t.id
+    ORDER BY t.id DESC
+  `;
+  return sqliteAll(sql, [searchTerm, searchTerm]);
+};
+
+// FILTER: Get tickets with pagination and optional sorting
+export const getTicketsWithPagination = async (limit = 10, offset = 0, sortBy = 'id', sortOrder = 'DESC') => {
+  const validSortColumns = ['id', 'num_ticket', 'date', 'time', 'title', 'status', 'priority'];
+  const validOrders = ['ASC', 'DESC'];
+  
+  const sort = validSortColumns.includes(sortBy) ? sortBy : 'id';
+  const order = validOrders.includes(sortOrder.toUpperCase()) ? sortOrder.toUpperCase() : 'DESC';
+  
+  const sql = `
+    SELECT 
+      t.*, 
+      s.name as status, 
+      p.name as priority,
+      GROUP_CONCAT(ta.asset_tag) as assets
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    LEFT JOIN ticket_assets ta ON t.id = ta.ticket_id
+    GROUP BY t.id
+    ORDER BY ${sort} ${order}
+    LIMIT ? OFFSET ?
+  `;
+  return sqliteAll(sql, [limit, offset]);
+};
+
+// STATS: Count total tickets
+export const countTickets = async () => {
+  const row = await sqliteGet(`SELECT COUNT(*) as count FROM tickets`);
+  return row?.count || 0;
+};
+
+// STATS: Count tickets by status
+export const countTicketsByStatus = async () => {
+  const sql = `
+    SELECT 
+      s.name as status, 
+      COUNT(t.id) as count
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    GROUP BY s.name
+    ORDER BY s.name
+  `;
+  return sqliteAll(sql);
+};
+
+// STATS: Count tickets by priority
+export const countTicketsByPriority = async () => {
+  const sql = `
+    SELECT 
+      p.name as priority, 
+      COUNT(t.id) as count
+    FROM tickets t
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    GROUP BY p.name
+    ORDER BY p.name
+  `;
+  return sqliteAll(sql);
+};
+
+// STATS: Get comprehensive ticket statistics
+export const getTicketsStatistics = async () => {
+  const totalCount = await countTickets();
+  const byStatus = await countTicketsByStatus();
+  const byPriority = await countTicketsByPriority();
+  
+  return {
+    total: totalCount,
+    byStatus,
+    byPriority
+  };
+};
+
+// ASSETS: Get all assets for a ticket
+export const getTicketAssets = async (ticketId) => {
+  const sql = `SELECT asset_tag FROM ticket_assets WHERE ticket_id = ? ORDER BY asset_tag`;
+  const rows = await sqliteAll(sql, [ticketId]);
+  return rows.map(r => r.asset_tag);
+};
+
+// ASSETS: Add a single asset to a ticket
+export const addAssetToTicket = async (ticketId, assetTag) => {
+  const sql = `INSERT OR IGNORE INTO ticket_assets (ticket_id, asset_tag) VALUES (?, ?)`;
+  return sqliteRun(sql, [ticketId, assetTag]);
+};
+
+// ASSETS: Remove an asset from a ticket
+export const removeAssetFromTicket = async (ticketId, assetTag) => {
+  const sql = `DELETE FROM ticket_assets WHERE ticket_id = ? AND asset_tag = ?`;
+  return sqliteRun(sql, [ticketId, assetTag]);
+};
+
+// ASSETS: Replace all assets for a ticket (clear old, add new)
+export const replaceTicketAssets = async (ticketId, assetTags) => {
+  // Delete all existing assets
+  await sqliteRun(`DELETE FROM ticket_assets WHERE ticket_id = ?`, [ticketId]);
+  
+  // Insert new assets
+  if (assetTags && assetTags.length > 0) {
+    const sql = `INSERT INTO ticket_assets (ticket_id, asset_tag) VALUES (?, ?)`;
+    for (const tag of assetTags) {
+      await sqliteRun(sql, [ticketId, tag]);
+    }
+  }
+};
+
+// Get all priorities (canonical English names)
+export const getAllPriorities = async () => {
+  return sqliteAll('SELECT id, name FROM priorities ORDER BY id ASC');
+};
+
+// FILTER: Advanced filter with multiple criteria
+export const filterTickets = async (statusName = null, priorityName = null, searchQuery = null, limit = 10, offset = 0) => {
+  let sql = `
+    SELECT 
+      t.*, 
+      s.name as status, 
+      p.name as priority,
+      GROUP_CONCAT(ta.asset_tag) as assets
+    FROM tickets t
+    LEFT JOIN (
+      SELECT ts1.*
+      FROM ticket_statuses ts1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_statuses
+        GROUP BY ticket_id
+      ) ts2 ON ts1.id = ts2.max_id
+    ) ts ON t.id = ts.ticket_id
+    LEFT JOIN statuses s ON ts.status_id = s.id
+    LEFT JOIN (
+      SELECT tp1.*
+      FROM ticket_priorities tp1
+      INNER JOIN (
+        SELECT ticket_id, MAX(id) as max_id
+        FROM ticket_priorities
+        GROUP BY ticket_id
+      ) tp2 ON tp1.id = tp2.max_id
+    ) tp ON t.id = tp.ticket_id
+    LEFT JOIN priorities p ON tp.priority_id = p.id
+    LEFT JOIN ticket_assets ta ON t.id = ta.ticket_id
+    WHERE 1=1
+  `;
+  
+  const params = [];
+  
+  if (statusName) {
+    sql += ` AND s.name = ?`;
+    params.push(statusName);
+  }
+  
+  if (priorityName) {
+    sql += ` AND p.name = ?`;
+    params.push(priorityName);
+  }
+  
+  if (searchQuery) {
+    sql += ` AND (t.title LIKE ? OR t.description LIKE ?)`;
+    params.push(`%${searchQuery}%`, `%${searchQuery}%`);
+  }
+  
+  sql += ` GROUP BY t.id ORDER BY t.id DESC LIMIT ? OFFSET ?`;
+  params.push(limit, offset);
+  
+  return sqliteAll(sql, params);
+};
+

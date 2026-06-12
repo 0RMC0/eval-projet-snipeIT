@@ -6,14 +6,12 @@ import fs from 'fs';
 
 dotenv.config();
 
-// Ensure SQLite database directory exists
 const dbPath = process.env.DB_SQLITE_PATH || './data/database.sqlite';
 const dbDir = path.dirname(dbPath);
 if (!fs.existsSync(dbDir)) {
   fs.mkdirSync(dbDir, { recursive: true });
 }
 
-// Connect to SQLite Database
 const sqliteDb = new sqlite3.Database(dbPath, (err) => {
   if (err) {
     console.error('Error opening SQLite database:', err.message);

@@ -357,3 +357,432 @@ export const createLanguageHandler = async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 };
+
+// ============================================================================
+// NEW COMPREHENSIVE CRUD HANDLERS FOR TICKETS
+// ============================================================================
+
+// UPDATE: Update a ticket (title and description)
+export const updateTicket = async (req, res) => {
+  const { id } = req.params;
+  const { title, description } = req.body;
+
+  if (!title || !description) {
+    return res.status(400).json({ error: 'title and description are required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    await ticketDao.updateTicket(ticket.id, title.trim(), description.trim());
+    res.json({ message: 'Ticket updated successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// UPDATE: Partial update a ticket (PATCH)
+export const partialUpdateTicket = async (req, res) => {
+  const { id } = req.params;
+  const { title, description } = req.body;
+
+  if (!title && !description) {
+    return res.status(400).json({ error: 'At least one field (title or description) is required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    const finalTitle = title !== undefined ? title.trim() : ticket.title;
+    const finalDescription = description !== undefined ? description.trim() : ticket.description;
+
+    await ticketDao.updateTicket(ticket.id, finalTitle, finalDescription);
+    res.json({ message: 'Ticket updated successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// DELETE: Delete a ticket
+export const deleteTicketHandler = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    await ticketDao.deleteTicket(ticket.id);
+    res.json({ message: 'Ticket deleted successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// UPDATE: Change ticket title only
+export const updateTicketTitle = async (req, res) => {
+  const { id } = req.params;
+  const { title } = req.body;
+
+  if (!title) {
+    return res.status(400).json({ error: 'title is required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    await ticketDao.updateTicketTitle(ticket.id, title.trim());
+    res.json({ message: 'Ticket title updated successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// UPDATE: Change ticket description only
+export const updateTicketDescription = async (req, res) => {
+  const { id } = req.params;
+  const { description } = req.body;
+
+  if (!description) {
+    return res.status(400).json({ error: 'description is required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    await ticketDao.updateTicketDescription(ticket.id, description.trim());
+    res.json({ message: 'Ticket description updated successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// UPDATE: Change ticket priority
+export const updateTicketPriorityHandler = async (req, res) => {
+  const { id } = req.params;
+  const { priority } = req.body;
+
+  if (!priority) {
+    return res.status(400).json({ error: 'priority is required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    const formattedDate = new Date().toLocaleDateString('fr-FR');
+    const formattedTime = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+    await ticketDao.updateTicketPriority(ticket.id, priority.trim(), formattedDate, formattedTime);
+    res.json({ message: 'Ticket priority updated successfully', ticketId: ticket.id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// FILTER: Get tickets by status
+export const getTicketsByStatusHandler = async (req, res) => {
+  const { status } = req.params;
+
+  try {
+    const tickets = await ticketDao.getTicketsByStatus(status);
+    const formattedTickets = tickets.map(row => ({
+      id: row.id,
+      num_ticket: row.num_ticket || row.id,
+      date: row.date || '',
+      time: row.time || '',
+      title: row.title || '',
+      description: row.description || '',
+      status: row.status || 'New',
+      priority: row.priority || 'Medium',
+      items: row.assets ? row.assets.split(',').filter(Boolean) : []
+    }));
+    res.json(formattedTickets);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// FILTER: Get tickets by priority
+export const getTicketsByPriorityHandler = async (req, res) => {
+  const { priority } = req.params;
+
+  try {
+    const tickets = await ticketDao.getTicketsByPriority(priority);
+    const formattedTickets = tickets.map(row => ({
+      id: row.id,
+      num_ticket: row.num_ticket || row.id,
+      date: row.date || '',
+      time: row.time || '',
+      title: row.title || '',
+      description: row.description || '',
+      status: row.status || 'New',
+      priority: row.priority || 'Medium',
+      items: row.assets ? row.assets.split(',').filter(Boolean) : []
+    }));
+    res.json(formattedTickets);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// SEARCH: Search tickets by title or description
+export const searchTicketsHandler = async (req, res) => {
+  const { q } = req.query;
+
+  if (!q || q.trim() === '') {
+    return res.status(400).json({ error: 'Search query (q) is required' });
+  }
+
+  try {
+    const tickets = await ticketDao.searchTickets(q.trim());
+    const formattedTickets = tickets.map(row => ({
+      id: row.id,
+      num_ticket: row.num_ticket || row.id,
+      date: row.date || '',
+      time: row.time || '',
+      title: row.title || '',
+      description: row.description || '',
+      status: row.status || 'New',
+      priority: row.priority || 'Medium',
+      items: row.assets ? row.assets.split(',').filter(Boolean) : []
+    }));
+    res.json(formattedTickets);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// FILTER: Advanced filter with multiple criteria
+export const filterTicketsHandler = async (req, res) => {
+  const { status, priority, search, limit = 10, offset = 0 } = req.query;
+
+  try {
+    const tickets = await ticketDao.filterTickets(status || null, priority || null, search || null, parseInt(limit), parseInt(offset));
+    const formattedTickets = tickets.map(row => ({
+      id: row.id,
+      num_ticket: row.num_ticket || row.id,
+      date: row.date || '',
+      time: row.time || '',
+      title: row.title || '',
+      description: row.description || '',
+      status: row.status || 'New',
+      priority: row.priority || 'Medium',
+      items: row.assets ? row.assets.split(',').filter(Boolean) : []
+    }));
+    res.json(formattedTickets);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// PAGINATION: Get tickets with pagination
+export const getTicketsWithPaginationHandler = async (req, res) => {
+  const { limit = 10, offset = 0, sort = 'id', order = 'DESC' } = req.query;
+
+  try {
+    const tickets = await ticketDao.getTicketsWithPagination(parseInt(limit), parseInt(offset), sort, order);
+    const formattedTickets = tickets.map(row => ({
+      id: row.id,
+      num_ticket: row.num_ticket || row.id,
+      date: row.date || '',
+      time: row.time || '',
+      title: row.title || '',
+      description: row.description || '',
+      status: row.status || 'New',
+      priority: row.priority || 'Medium',
+      items: row.assets ? row.assets.split(',').filter(Boolean) : []
+    }));
+    res.json(formattedTickets);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// STATS: Get ticket statistics
+export const getTicketsStatsHandler = async (req, res) => {
+  try {
+    const stats = await ticketDao.getTicketsStatistics();
+    res.json(stats);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// STATS: Count total tickets
+export const countTicketsHandler = async (req, res) => {
+  try {
+    const count = await ticketDao.countTickets();
+    res.json({ count });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// STATS: Count tickets by status
+export const countTicketsByStatusHandler = async (req, res) => {
+  try {
+    const counts = await ticketDao.countTicketsByStatus();
+    res.json(counts);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// STATS: Count tickets by priority
+export const countTicketsByPriorityHandler = async (req, res) => {
+  try {
+    const counts = await ticketDao.countTicketsByPriority();
+    res.json(counts);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ASSETS: Get all assets for a ticket
+export const getTicketAssetsHandler = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    const assets = await ticketDao.getTicketAssets(ticket.id);
+    res.json({ assets });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ASSETS: Add an asset to a ticket
+export const addAssetToTicketHandler = async (req, res) => {
+  const { id } = req.params;
+  const { assetTag } = req.body;
+
+  if (!assetTag) {
+    return res.status(400).json({ error: 'assetTag is required' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    // Verify asset exists in Snipe-IT
+    const asset = await findAssetByTag(assetTag.trim());
+    if (!asset) {
+      return res.status(422).json({ error: `Asset not found in Snipe-IT: ${assetTag}` });
+    }
+
+    await ticketDao.addAssetToTicket(ticket.id, assetTag.trim());
+    res.json({ message: 'Asset added successfully', ticketId: ticket.id, assetTag: assetTag.trim() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ASSETS: Remove an asset from a ticket
+export const removeAssetFromTicketHandler = async (req, res) => {
+  const { id, assetTag } = req.params;
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    await ticketDao.removeAssetFromTicket(ticket.id, assetTag);
+    res.json({ message: 'Asset removed successfully', ticketId: ticket.id, assetTag });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ASSETS: Replace all assets for a ticket
+export const replaceTicketAssetsHandler = async (req, res) => {
+  const { id } = req.params;
+  const { items } = req.body;
+
+  if (!Array.isArray(items)) {
+    return res.status(400).json({ error: 'items must be an array of asset tags' });
+  }
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    // Verify all assets exist in Snipe-IT
+    if (items.length > 0) {
+      const notFound = [];
+      for (const tag of items) {
+        const asset = await findAssetByTag(tag);
+        if (!asset) notFound.push(tag);
+      }
+      if (notFound.length > 0) {
+        return res.status(422).json({ error: `Assets not found in Snipe-IT: ${notFound.join(', ')}` });
+      }
+    }
+
+    await ticketDao.replaceTicketAssets(ticket.id, items);
+    res.json({ message: 'Assets replaced successfully', ticketId: ticket.id, items });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// STATUS: Get ticket status history
+export const getTicketHistoryHandler = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const ticket = await ticketDao.getTicketByIdOrNum(id);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    const history = await ticketDao.getTicketStatusHistory(ticket.id);
+    res.json(history);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// GET: Get all statuses available
+export const getStatusesListHandler = async (req, res) => {
+  try {
+    const statuses = await ticketDao.getAllStatuses();
+    res.json(statuses);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// GET: Get all priorities available
+export const getPrioritiesListHandler = async (req, res) => {
+  try {
+    const priorities = await ticketDao.getAllPriorities();
+    res.json(priorities);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
