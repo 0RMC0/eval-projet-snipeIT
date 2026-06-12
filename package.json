@@ -1,0 +1,8 @@
+{
+  "name": "new-project-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npx -y concurrently --kill-others --names \"backend,frontend\" --prefix-colors \"yellow,cyan\" \"npm start --prefix backend-resets_and_tickets\" \"npm run dev --prefix NewApp\""
+  }
+}
